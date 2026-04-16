@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Malha Rasgavel</title>
+<style>
+  body {
+    margin: 0;
+    background: #0a0a0a;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const spacing = 15;
+const cols = Math.floor(canvas.width / spacing);
+const rows = Math.floor(canvas.height / spacing);
+
+const gravity = 0.5;
+const friction = 0.999;
+
+let points = [];
+let sticks = [];
+
+let mouse = {
+  x: 0,
+  y: 0,
+  down: false
+};
+
+// ===== POINT =====
+class Point {
+  constructor(x, y, pinned = false) {
+    this.x = x;
+    this.y = y;
+    this.oldx = x;
+    this.oldy = y;
+    this.pinned = pinned;
+  }
+
+  update() {
+    if (this.pinned) return;
+
+    let vx = (this.x - this.oldx) * friction;
+    let vy = (this.y - this.oldy) * friction;
+
+    this.oldx = this.x;
+    this.oldy = this.y;
+
+    this.x += vx;
+    this.y += vy + gravity;
+  }
+
+  draw() {
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(this.x, this.y, 2, 2);
+  }
+}
+
+// ===== STICK =====
+class Stick {
+  constructor(p0, p1) {
+    this.p0 = p0;
+    this.p1 = p1;
+    this.length = spacing;
+    this.broken = false;
+  }
+
+  update() {
+    if (this.broken) return;
+
+    let dx = this.p1.x - this.p0.x;
+    let dy = this.p1.y - this.p0.y;
+    let dist = Math.sqrt(dx * dx + dy * dy);
+    let diff = this.length - dist;
+    let percent = diff / dist / 2;
+
+    let offsetX = dx * percent;
+    let offsetY = dy * percent;
+
+    if (!this.p0.pinned) {
+      this.p0.x -= offsetX;
+      this.p0.y -= offsetY;
+    }
+
+    if (!this.p1.pinned) {
+      this.p1.x += offsetX;
+      this.p1.y += offsetY;
+    }
+  }
+
+  draw() {
+    if (this.broken) return;
+
+    ctx.strokeStyle = "#00ffcc";
+    ctx.beginPath();
+    ctx.moveTo(this.p0.x, this.p0.y);
+    ctx.lineTo(this.p1.x, this.p1.y);
+    ctx.stroke();
+  }
+}
+
+// ===== CRIAR MALHA =====
+for (let y = 0; y < rows; y++) {
+  for (let x = 0; x < cols; x++) {
+    let px = x * spacing;
+    let py = y * spacing;
+
+    let pinned = y === 0; // topo fixo
+
+    let point = new Point(px, py, pinned);
+    points.push(point);
+
+    if (x > 0) {
+      sticks.push(new Stick(point, points[points.length - 2]));
+    }
+
+    if (y > 0) {
+      sticks.push(new Stick(point, points[x + (y - 1) * cols]));
+    }
+  }
+}
+
+// ===== INTERAÇÃO =====
+canvas.addEventListener("mousedown", () => mouse.down = true);
+canvas.addEventListener("mouseup", () => mouse.down = false);
+canvas.addEventListener("mousemove", e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+
+  if (mouse.down) {
+    // rasgar
+    sticks.forEach(stick => {
+      let mx = (stick.p0.x + stick.p1.x) / 2;
+      let my = (stick.p0.y + stick.p1.y) / 2;
+
+      let dx = mx - mouse.x;
+      let dy = my - mouse.y;
+      let dist = Math.sqrt(dx * dx + dy * dy);
+
+      if (dist < 20) {
+        stick.broken = true;
+      }
+    });
+  }
+});
+
+// ===== LOOP =====
+function update() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // atualizar pontos
+  points.forEach(p => p.update());
+
+  // resolver constraints várias vezes
+  for (let i = 0; i < 5; i++) {
+    sticks.forEach(s => s.update());
+  }
+
+  // desenhar
+  sticks.forEach(s => s.draw());
+  points.forEach(p => p.draw());
+
+  requestAnimationFrame(update);
+}
+
+update();
+</script>
+
+</body>
+</html>
